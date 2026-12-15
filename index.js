@@ -1,7 +1,10 @@
 'use strict';
 
 const hooks = [];
-const errHooks = [];
+const errHooks = {
+	uncaughtException: [],
+	unhandledRejection: []
+};
 let called = false;
 let waitingFor = 0;
 let asyncTimeoutMs = 10000;
@@ -9,7 +12,7 @@ let asyncTimeoutMs = 10000;
 const events = {};
 const filters = {};
 
-function exit(exit, code, err) {
+function exit(exit, code, errEvent, err) {
 	// Helper functions
 	let doExitDone = false;
 
@@ -35,13 +38,13 @@ function exit(exit, code, err) {
 	}
 
 	// Runs a single hook
-	function runHook(syncArgCount, err, hook) {
+	function runHook(syncArgCount, hasErr, err, hook) {
 		// Cannot perform async hooks in `exit` event
 		if (exit && hook.length > syncArgCount) {
 			// Hook is async, expects a finish callback
 			waitingFor++;
 
-			if (err) {
+			if (hasErr) {
 				// Pass error, calling uncaught exception handlers
 				return hook(err, stepTowardExit);
 			}
@@ -49,7 +52,7 @@ function exit(exit, code, err) {
 		}
 
 		// Hook is synchronous
-		if (err) {
+		if (hasErr) {
 			// Pass error, calling uncaught exception handlers
 			return hook(err);
 		}
@@ -64,11 +67,11 @@ function exit(exit, code, err) {
 	called = true;
 
 	// Run hooks
-	if (err) {
-		// Uncaught exception, run error hooks
-		errHooks.map(runHook.bind(null, 1, err));
+	if (errEvent) {
+		// Uncaught exception or unhandled rejection, run matching error hooks
+		errHooks[errEvent].map(runHook.bind(null, 1, true, err));
 	}
-	hooks.map(runHook.bind(null, 0, null));
+	hooks.map(runHook.bind(null, 0, false, null));
 
 	if (waitingFor) {
 		// Force exit after x ms (10000 by default), even if async hooks in progress
@@ -146,19 +149,19 @@ add.hookedEvents = function () {
 
 // Add an uncaught exception handler
 add.uncaughtExceptionHandler = function (hook) {
-	errHooks.push(hook);
+	errHooks.uncaughtException.push(hook);
 
-	if (errHooks.length === 1) {
-		process.once('uncaughtException', exit.bind(null, true, 1));
+	if (errHooks.uncaughtException.length === 1) {
+		process.once('uncaughtException', exit.bind(null, true, 1, 'uncaughtException'));
 	}
 };
 
 // Add an unhandled rejection handler
 add.unhandledRejectionHandler = function (hook) {
-	errHooks.push(hook);
+	errHooks.unhandledRejection.push(hook);
 
-	if (errHooks.length === 1) {
-		process.once('unhandledRejection', exit.bind(null, true, 1));
+	if (errHooks.unhandledRejection.length === 1) {
+		process.once('unhandledRejection', exit.bind(null, true, 1, 'unhandledRejection'));
 	}
 };
 
