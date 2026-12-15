@@ -107,3 +107,19 @@ test('unhandled promise rejection', async t => {
 	t.is(output, 'SUCCESS');
 	t.is(code, 0);
 });
+
+test('binding both uncaughtException and unhandledRejection triggers only unhandledRejection handler', async t => {
+	t.plan(2);
+	const [code, output] = await testInSub('both-error-handlers-rejection');
+
+	t.is(output, 'SUCCESS');
+	t.is(code, 0);
+});
+
+test('binding both uncaughtException and unhandledRejection triggers only uncaughtException handler', async t => {
+	t.plan(2);
+	const [code, output] = await testInSub('both-error-handlers-exception');
+
+	t.is(output, 'SUCCESS');
+	t.is(code, 0);
+});
